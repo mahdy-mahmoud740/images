@@ -108,6 +108,9 @@
         <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_...">
       </div>
       <div class="row">
+        <button id="pasteBtn" class="btn secondary" style="font-size:15px;padding:12px">لصق المفتاح من الحافظة</button>
+      </div>
+      <div class="row">
         <button id="saveToken" class="btn">حفظ والبدء</button>
       </div>
       <p id="setupMsg" class="small err" style="margin-top:10px"></p>
@@ -284,14 +287,28 @@
     });
   }
 
+  function normalizeKey(raw){
+    var s = String(raw || "");
+    var m = s.match(/github_pat_[A-Za-z0-9_]+/);
+    if (m) return m[0];
+    m = s.match(/gh[pousr]_[A-Za-z0-9_]+/);
+    if (m) return m[0];
+    return s.replace(/^\s*bearer\s+/i, "").replace(/["'\u201c\u201d\u2018\u2019\s]/g, "");
+  }
+
   function saveToken(){
-    var v = $("tokenInput").value.trim();
+    var v = normalizeKey($("tokenInput").value);
     if (!v) { $("setupMsg").textContent = "لصق المفتاح الأول."; return; }
+    if (!/^github_pat_/.test(v) && !/^gh[pousr]_/.test(v)) {
+      $("setupMsg").textContent = "ده مش شكل المفتاح. انسخ السطر اللي بيبدأ بـ github_pat_ بالظبط (طويل، حوالي 90 حرف).";
+      return;
+    }
     $("saveToken").disabled = true;
     $("saveToken").textContent = "بنتأكد من المفتاح…";
     token = v;
     checkToken().then(function(){
       localStorage.setItem(TOKEN_KEY, v);
+      $("tokenInput").value = "";
       $("saveToken").disabled = false;
       $("saveToken").textContent = "حفظ والبدء";
       showApp();
@@ -299,7 +316,7 @@
       token = "";
       $("saveToken").disabled = false;
       $("saveToken").textContent = "حفظ والبدء";
-      if (e.status === 401) $("setupMsg").textContent = "المفتاح مش مقبول. اتأكد إنك نسخته كامل وجرب تاني.";
+      if (e.status === 401) $("setupMsg").textContent = "المفتاح مش مقبول — غالبًا ناقص حرف أو فيه حرف زيادة. انسخه تاني كله (بيبدأ بـ github_pat_) والصقه، أو استخدم زرار «لصق المفتاح من الحافظة».";
       else if (e.status === 404 || e.message === "no-push") $("setupMsg").textContent = "المفتاح ملوش صلاحية على ريبو " + REPO + ". ارجع لصفحة المفتاح واختار الريبو ده و Contents: write.";
       else $("setupMsg").textContent = "مش عارف أتأكد من المفتاح دلوقتي. جرب تاني.";
     });
@@ -512,6 +529,22 @@
 
   // ---------- الأحداث ----------
   $("saveToken").addEventListener("click", saveToken);
+  $("pasteBtn").addEventListener("click", function(){
+    var use = function(txt){
+      var v = normalizeKey(txt);
+      if (!v) { $("setupMsg").textContent = "الحافظة فاضية — انسخ المفتاح الأول."; return; }
+      $("tokenInput").value = v;
+      $("setupMsg").textContent = "";
+      saveToken();
+    };
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(use).catch(function(){
+        $("setupMsg").textContent = "مقدرتش أقرأ الحافظة — دوس مطوّل في الخانة واختار Paste.";
+      });
+    } else {
+      $("setupMsg").textContent = "دوس مطوّل في الخانة واختار Paste.";
+    }
+  });
   $("tokenInput").addEventListener("keydown", function(e){ if (e.key === "Enter") saveToken(); });
 
   $("fileInput").addEventListener("change", function(e){
